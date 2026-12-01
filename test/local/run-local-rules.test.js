@@ -337,6 +337,18 @@ runRule("vue-no-style-block", () => {
                 filename: "component.vue"
             },
             {
+                code: withScopedStyle(".panel { padding: 0; }", "<template><div class=\"panel px-4\" /></template>"),
+                filename: "component.vue"
+            },
+            {
+                code: withScopedStyle(".flex { display: grid; }", "<template><div class=\"flex\" /></template>"),
+                filename: "component.vue"
+            },
+            {
+                code: withScopedStyle(".panel { display: flex; }", "<template><div class=\"panel md:hidden\" /></template>"),
+                filename: "component.vue"
+            },
+            {
                 code: withScopedStyle(
                     ".panel { display: grid; } .layout { display: flex; }",
                     "<template><div class=\"panel layout\" /></template>"
@@ -373,6 +385,20 @@ runRule("vue-no-style-block", () => {
             },
             {
                 code: withScopedStyle(".panel { display: flex; }", "<template><div class=\"panel text-center\" /></template>"),
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".panel (flex)" } }]
+            },
+            {
+                code: withScopedStyle(".flex { display: flex; }", "<template><div class=\"flex\" /></template>"),
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".flex (flex)" } }]
+            },
+            {
+                code: withScopedStyle(
+                    ".panel { display: flex; }",
+                    "<template><div class=\"panel flex bg-white text-sm px-4 py-2\" /></template>"
+                ),
+
                 filename: "component.vue",
                 errors: [{ messageId: "preferTailwind", data: { utilities: ".panel (flex)" } }]
             },

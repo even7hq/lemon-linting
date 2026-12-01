@@ -46,6 +46,39 @@ const propertyByUtility = new Map(
     [...defaultUtilities].map(([declaration, utility]) => [utility, declaration.split(":")[0]])
 );
 
+const defaultSpacing = new Set(
+    "px 0 0.5 1 1.5 2 2.5 3 3.5 4 5 6 7 8 9 10 11 12 14 16 20 24 28 32 36 40 44 48 52 56 60 64 72 80 96".split(" ")
+);
+
+function getUtilityProperty(className) {
+    const property = propertyByUtility.get(className);
+    if (property) {
+        return property;
+    }
+
+    const spacing = /^(-?)([mp])[xytrblse]?-(.+)$/.exec(className);
+    if (spacing) {
+        const [, negative, group, value] = spacing;
+        if (group === "m" && (defaultSpacing.has(value) || (!negative && value === "auto"))) {
+            return "margin";
+        }
+
+        if (group === "p" && !negative && defaultSpacing.has(value)) {
+            return "padding";
+        }
+    }
+
+    if (/^bg-(inherit|current|transparent|black|white)$/.test(className)) {
+        return "background-color";
+    }
+
+    if (/^text-(xs|sm|base|lg|xl|[2-9]xl)$/.test(className)) {
+        return "font-size";
+    }
+
+    return null;
+}
+
 function getTemplateClassLists(template) {
     const lists = [];
     const elements = [template];
@@ -76,28 +109,33 @@ function getTemplateClassLists(template) {
 }
 
 function hasComparableCascade(classList, rules) {
-    const usedProperties = new Set();
+    const movedUtilities = new Map();
 
     for (const className of classList) {
         const declarations = rules.get(className);
-        const existingProperty = propertyByUtility.get(className);
-
-        // An unrecognized class may be a variant or set a property affected by the replacement.
-        if (!declarations && !existingProperty) {
-            return false;
+        if (!declarations) {
+            continue;
         }
 
-        const properties = declarations ? [...declarations.keys()] : [];
-        if (existingProperty) {
-            properties.push(existingProperty);
-        }
-
-        for (const property of properties) {
-            if (usedProperties.has(property)) {
+        for (const [property, utility] of declarations) {
+            if (movedUtilities.has(property)) {
                 return false;
             }
 
-            usedProperties.add(property);
+            movedUtilities.set(property, utility);
+        }
+    }
+
+    for (const className of classList) {
+        const existingProperty = getUtilityProperty(className);
+        // Variants and custom classes can affect the cascade in ways the rule cannot infer.
+        if (!existingProperty && !rules.has(className)) {
+            return false;
+        }
+
+        const suggestedUtility = movedUtilities.get(existingProperty);
+        if (suggestedUtility && suggestedUtility !== className) {
+            return false;
         }
     }
 
