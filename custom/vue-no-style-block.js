@@ -42,17 +42,29 @@ const defaultUtilities = new Map([
     ["padding:0", "p-0"]
 ]);
 
-function findStaticTemplateClasses(template) {
-    const classes = new Set();
+const propertyByUtility = new Map(
+    [...defaultUtilities].map(([declaration, utility]) => [utility, declaration.split(":")[0]])
+);
+
+function getTemplateClassLists(template) {
+    const lists = [];
     const elements = [template];
 
     while (elements.length > 0) {
         const element = elements.pop();
 
         for (const attribute of element.startTag.attributes) {
+            if (attribute.directive && attribute.key.name.name === "bind") {
+                const argument = attribute.key.argument;
+                if (argument?.type !== "VIdentifier" || argument.name === "class") {
+                    return null;
+                }
+            }
+
             if (!attribute.directive && attribute.key.name === "class" && attribute.value) {
-                for (const className of attribute.value.value.split(/\s+/)) {
-                    classes.add(className);
+                const classes = attribute.value.value.match(/\S+/g);
+                if (classes) {
+                    lists.push([...new Set(classes)]);
                 }
             }
         }
@@ -60,42 +72,72 @@ function findStaticTemplateClasses(template) {
         elements.push(...element.children.filter((child) => child.type === "VElement"));
     }
 
-    return classes;
+    return lists;
 }
 
-function getUtilitiesForBlock(css, templateClasses) {
-    const source = css.replace(/\/\*[\s\S]*?\*\//g, "").trim();
+function hasComparableCascade(classList, rules) {
+    const usedProperties = new Set();
+
+    for (const className of classList) {
+        const declarations = rules.get(className);
+        const existingProperty = propertyByUtility.get(className);
+
+        // An unrecognized class may be a variant or set a property affected by the replacement.
+        if (!declarations && !existingProperty) {
+            return false;
+        }
+
+        const properties = declarations ? [...declarations.keys()] : [];
+        if (existingProperty) {
+            properties.push(existingProperty);
+        }
+
+        for (const property of properties) {
+            if (usedProperties.has(property)) {
+                return false;
+            }
+
+            usedProperties.add(property);
+        }
+    }
+
+    return true;
+}
+
+function getUtilitiesForBlock(css, classLists) {
+    const source = css.replace(/\/\*[\s\S]*?\*\//g, " ").trim();
     const simpleRule = /\s*\.([_a-zA-Z][\w-]*)\s*\{([^{}]+)\}/y;
-    const seenSelectors = new Set();
-    const suggestions = [];
+    const templateClasses = new Set(classLists.flat());
+    const rules = new Map();
 
     while (simpleRule.lastIndex < source.length) {
         const rule = simpleRule.exec(source);
-        if (!rule || !templateClasses.has(rule[1]) || seenSelectors.has(rule[1])) {
+        if (!rule || !templateClasses.has(rule[1]) || rules.has(rule[1])) {
             return [];
         }
 
-        seenSelectors.add(rule[1]);
-        const properties = new Set();
-        const utilities = [];
-        const declarations = rule[2].trim().replace(/;$/, "").split(";");
-
-        for (const declaration of declarations) {
+        const declarations = new Map();
+        for (const declaration of rule[2].trim().replace(/;$/, "").split(";")) {
             const normalized = declaration.trim().replace(/\s*:\s*/, ":");
             const property = normalized.split(":")[0];
             const utility = defaultUtilities.get(normalized);
-            if (!utility || properties.has(property)) {
+            if (!utility || declarations.has(property)) {
                 return [];
             }
 
-            properties.add(property);
-            utilities.push(utility);
+            declarations.set(property, utility);
         }
 
-        suggestions.push(`.${rule[1]} (${utilities.join(" ")})`);
+        rules.set(rule[1], declarations);
     }
 
-    return suggestions;
+    for (const classList of classLists) {
+        if (classList.some((className) => rules.has(className)) && !hasComparableCascade(classList, rules)) {
+            return [];
+        }
+    }
+
+    return [...rules].map(([selector, declarations]) => `.${selector} (${[...declarations.values()].join(" ")})`);
 }
 
 /**
@@ -126,30 +168,35 @@ module.exports = {
 
         return {
             Program() {
-                const templateClasses = findStaticTemplateClasses(template);
                 const styles = document.children.filter((child) => child.type === "VElement" && child.name === "style");
+                if (styles.length !== 1) {
+                    return;
+                }
 
-                for (const style of styles) {
-                    const attributes = style.startTag.attributes;
-                    const isScopedCss = attributes.some((attribute) => !attribute.directive && attribute.key.name === "scoped")
-                        && attributes.every((attribute) => !attribute.directive
-                            && (attribute.key.name === "scoped" || (attribute.key.name === "lang" && attribute.value?.value === "css")));
+                const [style] = styles;
+                const attributes = style.startTag.attributes;
+                const isScopedCss = attributes.some((attribute) => !attribute.directive && attribute.key.name === "scoped")
+                    && attributes.every((attribute) => !attribute.directive
+                        && (attribute.key.name === "scoped" || (attribute.key.name === "lang" && attribute.value?.value === "css")));
+                if (!isScopedCss || !style.endTag) {
+                    return;
+                }
 
-                    if (!isScopedCss || !style.endTag) {
-                        continue;
-                    }
+                const classLists = getTemplateClassLists(template);
+                if (!classLists) {
+                    return;
+                }
 
-                    // Report only complete replacements. Contextual selectors and custom values need CSS.
-                    const css = sourceCode.text.slice(style.startTag.range[1], style.endTag.range[0]);
-                    const suggestions = getUtilitiesForBlock(css, templateClasses);
+                // Report only complete replacements. Contextual selectors and custom values need CSS.
+                const css = sourceCode.text.slice(style.startTag.range[1], style.endTag.range[0]);
+                const suggestions = getUtilitiesForBlock(css, classLists);
 
-                    if (suggestions.length > 0) {
-                        context.report({
-                            loc: style.startTag.loc,
-                            messageId: "preferTailwind",
-                            data: { utilities: suggestions.join(", ") }
-                        });
-                    }
+                if (suggestions.length > 0) {
+                    context.report({
+                        loc: style.startTag.loc,
+                        messageId: "preferTailwind",
+                        data: { utilities: suggestions.join(", ") }
+                    });
                 }
             }
         };
