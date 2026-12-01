@@ -344,7 +344,7 @@ Plugin interno em [`custom/`](./custom/):
 - `local/no-catch-any` - proíbe `catch (err: any)`
 - `local/no-empty-catch` - proíbe catch vazio
 - `local/pt-br-accents` - acentuação PT em strings
-- `local/vue-no-style-block` - proíbe `<style>` em Vue SFC
+- `local/vue-no-style-block` - recomenda classes padrão do Tailwind no template quando elas substituem um bloco de estilos simples por inteiro. Estilos específicos do componente, seletores contextuais e valores sem utilitário padrão podem ficar no `<style scoped>`.
 - `local/no-form-data-consumer` - proíbe `FormDataConsumer` no admin
 - `local/no-sql-placeholder-fk` - proíbe `*Id = 1` em SQL
 - `local/max-lines` (700) - tamanho máximo de arquivo; **não conta** linha em branco nem linha só de comentário (incl. `<!-- -->` em `.vue`)

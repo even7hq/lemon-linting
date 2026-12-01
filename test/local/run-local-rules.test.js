@@ -314,17 +314,36 @@ runRule("no-await-import", () => {
 });
 
 runRule("vue-no-style-block", () => {
-    vueRuleTester.run("vue-no-style-block", rules["vue-no-style-block"], {
-        valid: [{
-            code: "<template><div /></template>",
-            filename: "component.vue"
-        }],
+    const template = `<template><div class="panel" /></template>`;
+    const withScopedStyle = (css) => `${template}<style scoped>${css}</style>`;
 
-        invalid: [{
-            code: "<template><div /></template><style scoped></style>",
-            filename: "component.vue",
-            errors: [{ message: /<style>/ }]
-        }]
+    vueRuleTester.run("vue-no-style-block", rules["vue-no-style-block"], {
+        valid: [
+            { code: template, filename: "component.vue" },
+            { code: withScopedStyle(""), filename: "component.vue" },
+            { code: withScopedStyle(".panel { color: var(--brand); }"), filename: "component.vue" },
+            { code: withScopedStyle(".panel { display: grid; width: 37px; }"), filename: "component.vue" },
+            { code: withScopedStyle(".panel:hover { display: block; }"), filename: "component.vue" },
+            { code: withScopedStyle(".unknown { display: block; }"), filename: "component.vue" },
+            { code: withScopedStyle("@media print { .panel { display: none; } }"), filename: "component.vue" },
+            { code: withScopedStyle(".panel { display: -webkit-box; display: flex; }"), filename: "component.vue" },
+            { code: withScopedStyle(".panel { display: grid; } .panel { display: flex; }"), filename: "component.vue" },
+            { code: `${template}<style>.panel { display: flex; }</style>`, filename: "component.vue" },
+            { code: `${template}<style scoped src="./panel.css"></style>`, filename: "component.vue" }
+        ],
+
+        invalid: [
+            {
+                code: withScopedStyle(".panel { display: flex; justify-content: center; }"),
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".panel (flex justify-center)" } }]
+            },
+            {
+                code: withScopedStyle("/* container */ .panel { text-align: center }"),
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".panel (text-center)" } }]
+            }
+        ]
     });
 });
 
