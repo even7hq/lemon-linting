@@ -314,17 +314,104 @@ runRule("no-await-import", () => {
 });
 
 runRule("vue-no-style-block", () => {
-    vueRuleTester.run("vue-no-style-block", rules["vue-no-style-block"], {
-        valid: [{
-            code: "<template><div /></template>",
-            filename: "component.vue"
-        }],
+    const template = "<template><div class=\"panel\" /></template>";
+    const withScopedStyle = (css, component = template) => `${component}<style scoped>${css}</style>`;
 
-        invalid: [{
-            code: "<template><div /></template><style scoped></style>",
-            filename: "component.vue",
-            errors: [{ message: /<style>/ }]
-        }]
+    vueRuleTester.run("vue-no-style-block", rules["vue-no-style-block"], {
+        valid: [
+            { code: template, filename: "component.vue" },
+            { code: withScopedStyle(""), filename: "component.vue" },
+            { code: withScopedStyle(".panel { color: var(--brand); }"), filename: "component.vue" },
+            { code: withScopedStyle(".panel { display: grid; width: 37px; }"), filename: "component.vue" },
+            { code: withScopedStyle(".panel:hover { display: block; }"), filename: "component.vue" },
+            { code: withScopedStyle(".unknown { display: block; }"), filename: "component.vue" },
+            { code: withScopedStyle("@media print { .panel { display: none; } }"), filename: "component.vue" },
+            { code: withScopedStyle(".panel { display: -webkit-box; display: flex; }"), filename: "component.vue" },
+            { code: withScopedStyle(".panel { display: grid; } .panel { display: flex; }"), filename: "component.vue" },
+            {
+                code: withScopedStyle(".panel { display: flex; }", "<template><div class=\"panel hidden\" /></template>"),
+                filename: "component.vue"
+            },
+            {
+                code: withScopedStyle(".panel { margin: 0; }", "<template><div class=\"panel mt-4\" /></template>"),
+                filename: "component.vue"
+            },
+            {
+                code: withScopedStyle(".panel { padding: 0; }", "<template><div class=\"panel px-4\" /></template>"),
+                filename: "component.vue"
+            },
+            {
+                code: withScopedStyle(".flex { display: grid; }", "<template><div class=\"flex\" /></template>"),
+                filename: "component.vue"
+            },
+            {
+                code: withScopedStyle(".panel { display: flex; }", "<template><div class=\"panel md:hidden\" /></template>"),
+                filename: "component.vue"
+            },
+            {
+                code: withScopedStyle(
+                    ".panel { display: grid; } .layout { display: flex; }",
+                    "<template><div class=\"panel layout\" /></template>"
+                ),
+
+                filename: "component.vue"
+            },
+            {
+                code: withScopedStyle(
+                    ".panel { display: flex; }",
+                    "<template><div class=\"panel\" :class=\"{ hidden: collapsed }\" /></template>"
+                ),
+
+                filename: "component.vue"
+            },
+            {
+                code: `${withScopedStyle(".panel { display: flex; }")}<style scoped>.panel { display: grid; }</style>`,
+                filename: "component.vue"
+            },
+            { code: `${template}<style>.panel { display: flex; }</style>`, filename: "component.vue" },
+            { code: `${template}<style scoped src="./panel.css"></style>`, filename: "component.vue" }
+        ],
+
+        invalid: [
+            {
+                code: withScopedStyle(".panel { display: flex; justify-content: center; }"),
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".panel (flex justify-center)" } }]
+            },
+            {
+                code: withScopedStyle("/* container */ .panel { text-align: center }"),
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".panel (text-center)" } }]
+            },
+            {
+                code: withScopedStyle(".panel { display: flex; }", "<template><div class=\"panel text-center\" /></template>"),
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".panel (flex)" } }]
+            },
+            {
+                code: withScopedStyle(".flex { display: flex; }", "<template><div class=\"flex\" /></template>"),
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".flex (flex)" } }]
+            },
+            {
+                code: withScopedStyle(
+                    ".panel { display: flex; }",
+                    "<template><div class=\"panel flex bg-white text-sm px-4 py-2\" /></template>"
+                ),
+
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".panel (flex)" } }]
+            },
+            {
+                code: withScopedStyle(
+                    ".panel { display: grid; } .layout { display: flex; }",
+                    "<template><div class=\"panel\" /><div class=\"layout\" /></template>"
+                ),
+
+                filename: "component.vue",
+                errors: [{ messageId: "preferTailwind", data: { utilities: ".panel (grid), .layout (flex)" } }]
+            }
+        ]
     });
 });
 
